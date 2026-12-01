@@ -4,8 +4,8 @@ package cronet
 
 import (
 	"net"
-	"os"
 	"syscall"
+	"time"
 
 	E "github.com/sagernet/sing/common/exceptions"
 )
@@ -35,27 +35,35 @@ func dupSocketFD(syscallConn syscall.Conn) (int, error) {
 	return fd, nil
 }
 
+// createSocketPair supplies a TCP socket because Cronet applies TCP options to it.
 func createSocketPair() (cronetFD int, proxyConn net.Conn, err error) {
-	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
-		return -1, nil, E.Cause(err, "create socketpair")
+		return -1, nil, E.Cause(err, "create loopback listener")
 	}
-
-	// XNU creates AF_UNIX SOCK_STREAM sockets with 8192-byte buffers in both
-	// directions.
-	for _, fd := range fds {
-		_ = syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_SNDBUF, 256*1024)
-		_ = syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, 256*1024)
+	defer listener.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	if err = listener.SetDeadline(deadline); err != nil {
+		return -1, nil, err
 	}
-
-	syscall.CloseOnExec(fds[0])
-
-	file := os.NewFile(uintptr(fds[1]), "cronet-socketpair")
-	conn, err := net.FileConn(file)
-	_ = file.Close()
+	client, err := (&net.Dialer{Deadline: deadline}).Dial("tcp4", listener.Addr().String())
 	if err != nil {
-		syscall.Close(fds[0])
-		return -1, nil, E.Cause(err, "create net conn from socketpair")
+		return -1, nil, E.Cause(err, "connect loopback socket")
 	}
-	return fds[0], conn, nil
+	defer client.Close()
+	server, err := listener.AcceptTCP()
+	if err != nil {
+		return -1, nil, E.Cause(err, "accept loopback connection")
+	}
+	// Never hand a racing local connector the DNS or relayed traffic.
+	if server.RemoteAddr().String() != client.LocalAddr().String() {
+		server.Close()
+		return -1, nil, E.New("unexpected loopback peer")
+	}
+	fd, err := dupSocketFD(client.(syscall.Conn))
+	if err != nil {
+		server.Close()
+		return -1, nil, err
+	}
+	return fd, server, nil
 }
