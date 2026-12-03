@@ -1,9 +1,9 @@
 module github.com/sagernet/cronet-go
 
-go 1.24.0
+go 1.25.0
 
 require (
-	github.com/ebitengine/purego v0.10.0
+	github.com/ebitengine/purego v0.11.3
 	github.com/miekg/dns v1.1.72
 	github.com/sagernet/sing v0.8.9
 	github.com/spf13/cobra v1.10.2
