@@ -236,7 +236,7 @@ jobs:
       - name: Install tools
         if: steps.build-cache.outputs.cache-hit != 'true'
         run: |
-          choco install ninja -y
+          choco install ninja unzip -y
       - name: Install sccache
         if: steps.build-cache.outputs.cache-hit != 'true'
         shell: pwsh
