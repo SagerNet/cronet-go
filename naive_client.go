@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/bufio"
@@ -47,63 +48,67 @@ const (
 )
 
 type NaiveClient struct {
-	state                    atomic.Uint32
-	ctx                      context.Context
-	dialer                   N.Dialer
-	logger                   logger.ContextLogger
-	serverAddress            M.Socksaddr
-	serverName               string
-	serverURL                string
-	authorization            string
-	concurrency              int
-	extraHeaders             map[string]string
-	receiveWindow            uint64
-	trustedRootCertificates  string
-	dnsResolver              DNSResolverFunc
-	echEnabled               bool
-	echConfigList            []byte
-	echQueryServerName       string
-	echMutex                 sync.RWMutex
-	testForceUDPLoopback     bool
-	quicEnabled              bool
-	quicCongestionControl    QUICCongestionControl
-	quicSessionReceiveWindow uint64
-	counter                  atomic.Uint64
-	started                  chan struct{}
-	singleEngine             bool
-	engines                  []Engine
-	streamEngines            []StreamEngine
-	activeConnections        sync.WaitGroup
-	proxyWaitGroup           sync.WaitGroup
-	proxyContext             context.Context
-	proxyCancel              context.CancelFunc
-	dialAccess               sync.Mutex
-	dialWaitGroup            sync.WaitGroup
-	dialContext              context.Context
-	dialCancel               context.CancelFunc
+	state                     atomic.Uint32
+	ctx                       context.Context
+	dialer                    N.Dialer
+	logger                    logger.ContextLogger
+	serverAddress             M.Socksaddr
+	serverName                string
+	serverURL                 string
+	authorization             string
+	concurrency               int
+	extraHeaders              map[string]string
+	receiveWindow             uint64
+	trustedRootCertificates   string
+	dnsResolver               DNSResolverFunc
+	echEnabled                bool
+	echConfigList             []byte
+	echQueryServerName        string
+	echMutex                  sync.RWMutex
+	testForceUDPLoopback      bool
+	testPreambleTunnelTimeout time.Duration
+	testPreambleTimeout       time.Duration
+	quicEnabled               bool
+	quicCongestionControl     QUICCongestionControl
+	quicSessionReceiveWindow  uint64
+	counter                   atomic.Uint64
+	started                   chan struct{}
+	singleEngine              bool
+	engines                   []Engine
+	streamEngines             []StreamEngine
+	activeConnections         sync.WaitGroup
+	proxyWaitGroup            sync.WaitGroup
+	proxyContext              context.Context
+	proxyCancel               context.CancelFunc
+	dialAccess                sync.Mutex
+	dialWaitGroup             sync.WaitGroup
+	dialContext               context.Context
+	dialCancel                context.CancelFunc
 }
 
 type NaiveClientOptions struct {
-	Context                  context.Context
-	ServerAddress            M.Socksaddr
-	ServerName               string
-	Username                 string
-	Password                 string
-	InsecureConcurrency      int
-	ReceiveWindow            uint64
-	ExtraHeaders             map[string]string
-	TrustedRootCertificates  string
-	DNSResolver              DNSResolverFunc
-	Logger                   logger.ContextLogger
-	Dialer                   N.Dialer
-	ECHEnabled               bool
-	ECHConfigList            []byte
-	ECHQueryServerName       string
-	TestForceUDPLoopback     bool
-	TestForceSingleEngine    bool
-	QUIC                     bool
-	QUICCongestionControl    QUICCongestionControl
-	QUICSessionReceiveWindow uint64
+	Context                   context.Context
+	ServerAddress             M.Socksaddr
+	ServerName                string
+	Username                  string
+	Password                  string
+	InsecureConcurrency       int
+	ReceiveWindow             uint64
+	ExtraHeaders              map[string]string
+	TrustedRootCertificates   string
+	DNSResolver               DNSResolverFunc
+	Logger                    logger.ContextLogger
+	Dialer                    N.Dialer
+	ECHEnabled                bool
+	ECHConfigList             []byte
+	ECHQueryServerName        string
+	TestForceUDPLoopback      bool
+	TestForceSingleEngine     bool
+	TestPreambleTunnelTimeout time.Duration
+	TestPreambleTimeout       time.Duration
+	QUIC                      bool
+	QUICCongestionControl     QUICCongestionControl
+	QUICSessionReceiveWindow  uint64
 }
 
 func NewNaiveClient(config NaiveClientOptions) (*NaiveClient, error) {
@@ -155,27 +160,29 @@ func NewNaiveClient(config NaiveClientOptions) (*NaiveClient, error) {
 	}
 
 	return &NaiveClient{
-		ctx:                      ctx,
-		dialer:                   dialer,
-		logger:                   l,
-		serverAddress:            config.ServerAddress,
-		serverName:               serverName,
-		serverURL:                serverURL.String(),
-		authorization:            authorization,
-		extraHeaders:             config.ExtraHeaders,
-		concurrency:              concurrency,
-		trustedRootCertificates:  config.TrustedRootCertificates,
-		dnsResolver:              config.DNSResolver,
-		echEnabled:               config.ECHEnabled,
-		echConfigList:            config.ECHConfigList,
-		echQueryServerName:       config.ECHQueryServerName,
-		testForceUDPLoopback:     config.TestForceUDPLoopback,
-		singleEngine:             config.TestForceSingleEngine || runtime.GOOS == "ios",
-		quicEnabled:              config.QUIC,
-		quicCongestionControl:    config.QUICCongestionControl,
-		receiveWindow:            config.ReceiveWindow,
-		quicSessionReceiveWindow: config.QUICSessionReceiveWindow,
-		started:                  make(chan struct{}),
+		ctx:                       ctx,
+		dialer:                    dialer,
+		logger:                    l,
+		serverAddress:             config.ServerAddress,
+		serverName:                serverName,
+		serverURL:                 serverURL.String(),
+		authorization:             authorization,
+		extraHeaders:              config.ExtraHeaders,
+		concurrency:               concurrency,
+		trustedRootCertificates:   config.TrustedRootCertificates,
+		dnsResolver:               config.DNSResolver,
+		echEnabled:                config.ECHEnabled,
+		echConfigList:             config.ECHConfigList,
+		echQueryServerName:        config.ECHQueryServerName,
+		testForceUDPLoopback:      config.TestForceUDPLoopback,
+		testPreambleTunnelTimeout: config.TestPreambleTunnelTimeout,
+		testPreambleTimeout:       config.TestPreambleTimeout,
+		singleEngine:              config.TestForceSingleEngine || runtime.GOOS == "ios",
+		quicEnabled:               config.QUIC,
+		quicCongestionControl:     config.QUICCongestionControl,
+		receiveWindow:             config.ReceiveWindow,
+		quicSessionReceiveWindow:  config.QUICSessionReceiveWindow,
+		started:                   make(chan struct{}),
 	}, nil
 }
 
@@ -455,6 +462,9 @@ func (c *NaiveClient) startEngine(tcpDialer Dialer, udpDialer UDPDialer, dnsServ
 	}
 	if paramsError == nil {
 		paramsError = params.SetSocketPoolOptions(2048, 2048, 2040)
+	}
+	if paramsError == nil {
+		paramsError = params.SetNaivePreambleOptions(true, c.testPreambleTunnelTimeout, c.testPreambleTimeout)
 	}
 	if paramsError != nil {
 		params.Destroy()
