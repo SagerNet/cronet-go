@@ -174,15 +174,15 @@ func TestQUICReceiveWindowCustomValues(t *testing.T) {
 	)
 
 	client, err := cronet.NewNaiveClient(cronet.NaiveClientOptions{
-		ServerAddress:            M.ParseSocksaddrHostPort("127.0.0.1", naiveQUICServerPort),
-		ServerName:               "example.org",
-		Username:                 "test",
-		Password:                 "test",
-		TrustedRootCertificates:  string(caPemContent),
-		DNSResolver:              localhostDNSResolverWithHTTPSResponse(t, naiveQUICServerPort, []string{"h3"}),
-		QUIC:                     true,
-		ReceiveWindow:            customStreamWindow,
-		QUICSessionReceiveWindow: customSessionWindow,
+		ServerAddress:           M.ParseSocksaddrHostPort("127.0.0.1", naiveQUICServerPort),
+		ServerName:              "example.org",
+		Username:                "test",
+		Password:                "test",
+		TrustedRootCertificates: string(caPemContent),
+		DNSResolver:             localhostDNSResolverWithHTTPSResponse(t, naiveQUICServerPort, []string{"h3"}),
+		QUIC:                    true,
+		StreamReceiveWindow:     customStreamWindow,
+		ConnectionReceiveWindow: customSessionWindow,
 	})
 	require.NoError(t, err)
 	require.NoError(t, client.Start())
@@ -274,16 +274,16 @@ func TestQUICReceiveWindowDefaults(t *testing.T) {
 
 func TestHTTP2StreamReceiveWindowCustom(t *testing.T) {
 	const (
-		customStreamWindow            = 32 * 1024 * 1024
-		expectedInitialWindowSize     = customStreamWindow / 2
-		expectedSessionMaxRecvWindow  = customStreamWindow
+		customStreamWindow            = 8 * 1024 * 1024
+		customConnectionWindow        = 32 * 1024 * 1024
 		defaultHTTP2InitialWindowSize = 65535
 	)
 
 	env := setupTestEnv(t)
 	client := env.newNaiveClient(t, cronet.NaiveClientOptions{
-		DNSResolver:   localhostDNSResolver(t),
-		ReceiveWindow: customStreamWindow,
+		DNSResolver:             localhostDNSResolver(t),
+		StreamReceiveWindow:     customStreamWindow,
+		ConnectionReceiveWindow: customConnectionWindow,
 	})
 
 	startEchoServer(t, 18302)
@@ -309,8 +309,7 @@ func TestHTTP2StreamReceiveWindowCustom(t *testing.T) {
 	logString := string(logContent)
 
 	require.Contains(t, logString,
-		fmt.Sprintf("SETTINGS_INITIAL_WINDOW_SIZE) value:%d]", expectedInitialWindowSize),
-		"expected SETTINGS_INITIAL_WINDOW_SIZE = 16 MB")
+		fmt.Sprintf("SETTINGS_INITIAL_WINDOW_SIZE) value:%d]", customStreamWindow))
 
 	var netLog netLogData
 	err = json.Unmarshal(logContent, &netLog)
@@ -319,7 +318,7 @@ func TestHTTP2StreamReceiveWindowCustom(t *testing.T) {
 	sendWindowUpdateType, ok := netLog.Constants.LogEventTypes["HTTP2_SESSION_SEND_WINDOW_UPDATE"]
 	require.True(t, ok)
 
-	expectedDelta := expectedSessionMaxRecvWindow - defaultHTTP2InitialWindowSize
+	expectedDelta := customConnectionWindow - defaultHTTP2InitialWindowSize
 	found := false
 	for _, event := range netLog.Events {
 		if event.Type != sendWindowUpdateType {

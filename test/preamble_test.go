@@ -391,7 +391,7 @@ func TestNaivePreambleH2TimeoutFallback(t *testing.T) {
 func TestNaivePreambleH2Rotation(t *testing.T) {
 	srv := startPreambleH2Server(t, nil)
 	client := srv.newClient(t, cronet.NaiveClientOptions{
-		TestPreambleTunnelTimeout: 250 * time.Millisecond,
+		ConnectionRotationInterval: 250 * time.Millisecond,
 	})
 
 	conn1, err := client.DialContext(context.Background(), N.NetworkTCP, M.ParseSocksaddrHostPort("127.0.0.1", 80))
