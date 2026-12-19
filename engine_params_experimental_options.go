@@ -118,15 +118,15 @@ func (p EngineParams) SetSocketPoolOptions(maxPerPool, maxPerProxyChain, maxPerG
 	})
 }
 
-func (p EngineParams) SetNaivePreambleOptions(enable bool, tunnelTimeout time.Duration, preambleTimeout time.Duration) error {
+func (p EngineParams) SetNaivePreambleOptions(enable bool, connectionRotationInterval, preambleTimeout time.Duration) error {
 	if !enable {
 		return p.SetExperimentalOption("NaivePreamble", nil)
 	}
 	options := map[string]any{
 		"enable": true,
 	}
-	if tunnelTimeout > 0 {
-		options["tunnel_timeout_ms"] = tunnelTimeout.Milliseconds()
+	if connectionRotationInterval > 0 {
+		options["tunnel_timeout_ms"] = connectionRotationInterval.Milliseconds()
 	}
 	if preambleTimeout > 0 {
 		options["preamble_timeout_ms"] = preambleTimeout.Milliseconds()
