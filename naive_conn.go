@@ -54,11 +54,11 @@ func (p *paddingConn) readWithPadding(reader io.Reader, buffer []byte) (n int, e
 		return
 	}
 	if p.paddingRemaining > 0 {
-		err = rw.SkipN(reader, p.paddingRemaining)
+		skipped, err := io.CopyN(rw.Discard, reader, int64(p.paddingRemaining))
+		p.paddingRemaining -= int(skipped)
 		if err != nil {
-			return
+			return 0, err
 		}
-		p.paddingRemaining = 0
 	}
 	if p.readPadding < paddingCount {
 		var paddingHeader []byte
